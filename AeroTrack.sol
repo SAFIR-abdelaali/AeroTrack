@@ -22,11 +22,15 @@ contract AeroTrack {
     event OwnershipTransferred(uint256 indexed serialNumber, address oldOwner, address newOwner);
     event MaintenanceLogged(uint256 indexed serialNumber, address mechanic, string report);
     event ManufacturerVerified(address indexed manufacturerAddress, string companyName);
+    
+    event SensorDataLogged(uint256 indexed serialNumber, address indexed sensorAddress, string telemetry);
 
     address public regulatoryAuthority;
 
     mapping(uint256 => Part) public parts;
     mapping(address => ManufacturerIdentity) public manufacturers;
+    
+    mapping(uint256 => address) public partSensors;
 
     constructor() {
         regulatoryAuthority = msg.sender;
@@ -97,6 +101,26 @@ contract AeroTrack {
     {
         emit MaintenanceLogged(_serialNumber, msg.sender, _report);
 
+        parts[_serialNumber].status = PartStatus.Installed;
+    }
+
+    function authorizePartSensor(uint256 _serialNumber, address _sensorAddress) 
+        public 
+        partExists(_serialNumber) 
+        onlyPartOwner(_serialNumber) 
+    {
+        require(_sensorAddress != address(0), "Error: Invalid sensor address.");
+        partSensors[_serialNumber] = _sensorAddress;
+    }
+
+    function logSensorTelemetry(uint256 _serialNumber, string memory _telemetryData) 
+        public 
+        partExists(_serialNumber) 
+    {
+        require(msg.sender == partSensors[_serialNumber], "Error: Caller is not the authorized sensor for this part.");
+        
+        emit SensorDataLogged(_serialNumber, msg.sender, _telemetryData);
+        
         parts[_serialNumber].status = PartStatus.Installed;
     }
 }
