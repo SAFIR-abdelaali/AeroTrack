@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
 contract AeroTrack {
-    enum PartStatus { Manufactured, InTransit, Installed, Retired}
+    enum PartStatus { Manufactured, InTransit, Installed, Retired }
 
     struct Part {
         uint256 serialNumber;
@@ -12,13 +13,20 @@ contract AeroTrack {
         bool exists;
     }
 
+    struct ManufacturerIdentity {
+        string companyName;
+        bool isVerified;
+    }
+
     event PartManufactured(uint256 indexed serialNumber, string partName, address manufacturer);
     event OwnershipTransferred(uint256 indexed serialNumber, address oldOwner, address newOwner);
     event MaintenanceLogged(uint256 indexed serialNumber, address mechanic, string report);
+    event ManufacturerVerified(address indexed manufacturerAddress, string companyName);
 
     address public regulatoryAuthority;
 
     mapping(uint256 => Part) public parts;
+    mapping(address => ManufacturerIdentity) public manufacturers;
 
     constructor() {
         regulatoryAuthority = msg.sender;
@@ -29,8 +37,13 @@ contract AeroTrack {
         _;
     }
 
+    modifier onlyVerifiedManufacturer() {
+        require(manufacturers[msg.sender].isVerified == true, "Error: Not an authorized manufacturer.");
+        _;
+    }
+
     modifier partExists(uint256 _serialNumber) {
-        require(parts[_serialNumber].exists == true, "Error: Part does not exist inregistry.");
+        require(parts[_serialNumber].exists == true, "Error: Part does not exist in registry.");
         _;
     }
 
@@ -39,7 +52,16 @@ contract AeroTrack {
         _;
     }
 
-    function manufacturePart(uint256 _serialNumber, string memory _partName) public {
+    function verifyManufacturer(address _manufacturer, string memory _companyName) public onlyAuthority {
+        manufacturers[_manufacturer] = ManufacturerIdentity({
+            companyName: _companyName,
+            isVerified: true
+        });
+        
+        emit ManufacturerVerified(_manufacturer, _companyName);
+    }
+
+    function manufacturePart(uint256 _serialNumber, string memory _partName) public onlyVerifiedManufacturer {
         require(parts[_serialNumber].exists == false, "Error: Serial Number already registered!");
         
         parts[_serialNumber] = Part({
@@ -61,11 +83,13 @@ contract AeroTrack {
     {
         require(_newOwner != address(0), "Error: Cannot transfer to zero address.");
 
+        address oldOwner = parts[_serialNumber].currentOwner;
         parts[_serialNumber].currentOwner = _newOwner;
         parts[_serialNumber].status = PartStatus.InTransit;
         
-        emit OwnershipTransferred(_serialNumber, msg.sender, _newOwner);
+        emit OwnershipTransferred(_serialNumber, oldOwner, _newOwner);
     }
+
     function logMaintenance(uint256 _serialNumber, string memory _report)
         public 
         partExists(_serialNumber)
